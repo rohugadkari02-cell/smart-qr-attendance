@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartAttend | QR Attendance</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">✓</span><div><b>SmartAttend</b><small>QR Attendance System</small></div></div>
+    <nav id="nav" class="nav"></nav>
+    <div class="side-bottom"><span class="status-dot"></span> Connected workspace</div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div><div class="eyebrow">ATTENDANCE MANAGEMENT</div><h1 id="pageTitle">Welcome</h1></div><div class="profile"><div class="avatar" id="avatar">SA</div><div><b id="userName">Guest</b><small id="userRole">Not signed in</small></div><button id="logoutBtn" class="btn btn-light hidden">Log out</button></div></header>
+    <section id="loginView" class="login-wrap">
+      <div class="login-hero"><div class="eyebrow">SMART • SIMPLE • DIGITAL</div><h2>Attendance,<br><em>made effortless.</em></h2><p>Generate a classroom QR code, scan it, and keep attendance organized in one place.</p><div class="hero-points"><span>✓ Quick QR check-in</span><span>✓ Clear attendance reports</span><span>✓ Separate role access</span></div></div>
+      <div class="login-card"><div class="login-icon">↗</div><h2>Sign in</h2><p class="muted">Choose your workspace to continue.</p>
+        <label>Login as</label><select id="role"><option value="student">Student</option><option value="teacher">Teacher</option><option value="admin">Administrator</option></select>
+        <label>Email / Student ID / Employee ID</label><input id="email" placeholder="Enter your email or ID" autocomplete="username">
+        <label>Password</label><input id="password" type="password" placeholder="Enter password" autocomplete="current-password">
+        <button id="loginBtn" class="btn btn-primary full">Sign in <span>→</span></button><p id="loginError" class="error"></p>
+        <div class="auth-links"><span>New to SmartAttend?</span><button type="button" id="showRegister" class="text-button">Create account</button></div>
+        <div id="registerPanel" class="register-panel hidden">
+          <div class="register-heading"><b>Create your account</b><button type="button" id="hideRegister" class="text-button">Back to login</button></div>
+          <label>Register as</label><select id="regRole"><option value="student">Student</option><option value="teacher">Teacher</option></select>
+          <label>Full Name</label><input id="regName" placeholder="Enter your full name" autocomplete="name">
+          <label>Student / Employee ID</label><input id="regId" placeholder="Enter unique ID">
+          <div id="regClassWrap">
+            <label>Class</label><input id="regClass" placeholder="Type class name (e.g. TY Mechanical)" autocomplete="off">
+            <p class="field-help">Enter the exact Class Name created by the administrator.</p>
+          </div>
+          <div id="regDepartmentWrap" class="hidden">
+            <label>Department</label><input id="regDepartment" placeholder="Enter department (e.g. Mechanical)">
+          </div>
+          <label>Email Address</label><input id="regEmail" type="email" placeholder="name@example.com" autocomplete="email">
+          <label>Create Password</label><input id="regPassword" type="password" placeholder="Minimum 6 characters" autocomplete="new-password">
+          <label>Confirm Password</label><input id="regConfirm" type="password" placeholder="Re-enter password" autocomplete="new-password">
+          <button id="registerBtn" class="btn btn-primary full">Register <span>→</span></button>
+          <p id="registerError" class="error"></p>
+        </div>
+        <div class="demo-note"><b>Account access</b><br>Use your registered email or approved Student / Employee ID and password. New registrations require email confirmation and administrator approval.</div>
+      </div>
+    </section>
+    <section id="dashboard" class="hidden">
+      <div id="stats" class="stats"></div>
+      <div id="content"></div>
+    </section>
+    <footer>SmartAttend · QR Attendance System <span>Supabase connected</span></footer>
+  </main>
+</div>
+<div id="toast" class="toast"></div>
+<script src="app.js"></script>
+</body></html>
