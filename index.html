@@ -1,62 +1,189 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SmartAttend | QR Attendance</title>
+
 <link rel="stylesheet" href="style.css">
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://unpkg.com/html5-qrcode" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
+
 <body>
 <div class="app-shell">
+
   <aside class="sidebar">
-    <div class="brand"><span class="brand-mark">✓</span><div><b>SmartAttend</b><small>QR Attendance System</small></div></div>
+    <div class="brand">
+      <span class="brand-mark">✓</span>
+      <div>
+        <b>SmartAttend</b>
+        <small>QR Attendance System</small>
+      </div>
+    </div>
+
     <nav id="nav" class="nav"></nav>
-    <div class="side-bottom"><span class="status-dot"></span> Secure college workspace</div>
+
+    <div class="side-bottom">
+      <span class="status-dot"></span>
+      Secure college workspace
+    </div>
   </aside>
+
   <main class="main">
-    <header class="topbar"><div><div class="eyebrow">ATTENDANCE MANAGEMENT</div><h1 id="pageTitle">Welcome</h1></div><div class="profile"><div class="avatar" id="avatar">SA</div><div><b id="userName">Guest</b><small id="userRole">Not signed in</small></div><button id="logoutBtn" class="btn btn-light hidden">Log out</button></div></header>
+
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">ATTENDANCE MANAGEMENT</div>
+        <h1 id="pageTitle">Welcome</h1>
+      </div>
+
+      <div class="profile">
+        <div class="avatar" id="avatar">SA</div>
+        <div>
+          <b id="userName">Guest</b>
+          <small id="userRole">Not signed in</small>
+        </div>
+        <button id="logoutBtn" class="btn btn-light hidden">Log out</button>
+      </div>
+    </header>
+
     <section id="loginView" class="login-wrap">
-      <div class="login-hero"><div class="eyebrow">SMART • SIMPLE • DIGITAL</div><h2>Attendance,<br><em>made effortless.</em></h2><p>Generate a classroom QR code, scan it, and keep attendance organized in one place.</p><div class="hero-points"><span>✓ Quick QR check-in</span><span>✓ Clear attendance reports</span><span>✓ Separate role access</span></div></div>
-      <div class="login-card"><div class="login-icon">↗</div><h2>Sign in</h2><p class="muted">Use your registered college account.</p>
-        <label>Login as</label><select id="role"><option value="student">Student</option><option value="teacher">Teacher</option><option value="admin">Administrator</option></select>
-        <label>Email Address</label><input id="email" type="email" placeholder="Enter your registered email" autocomplete="username">
-        <label>Password</label><input id="password" type="password" placeholder="Enter password" autocomplete="current-password">
-        <button id="loginBtn" class="btn btn-primary full">Sign in <span>→</span></button><p id="loginError" class="error"></p>
-        <div class="auth-links"><span>New to SmartAttend?</span><button type="button" id="showRegister" class="text-button">Create account</button></div>
+
+      <div class="login-hero">
+        <div class="eyebrow">SMART • SIMPLE • DIGITAL</div>
+        <h2>Attendance,<br><em>made effortless.</em></h2>
+        <p>Generate a classroom QR code, scan it, and keep attendance organized in one place.</p>
+
+        <div class="hero-points">
+          <span>✓ Quick QR check-in</span>
+          <span>✓ Clear attendance reports</span>
+          <span>✓ Separate role access</span>
+        </div>
+      </div>
+
+      <div class="login-card">
+
+        <div class="login-icon">↗</div>
+        <h2>Sign in</h2>
+        <p class="muted">Use your registered college account.</p>
+
+        <label>Login as</label>
+        <select id="role">
+          <option value="student">Student</option>
+          <option value="teacher">Teacher</option>
+          <option value="admin">Administrator</option>
+        </select>
+
+        <label>Email Address</label>
+        <input id="email" type="email" placeholder="Enter your registered email" autocomplete="username">
+
+        <label>Password</label>
+        <input id="password" type="password" placeholder="Enter password" autocomplete="current-password">
+
+        <button id="loginBtn" class="btn btn-primary full">
+          Sign in <span>→</span>
+        </button>
+
+        <p id="loginError" class="error"></p>
+
+        <div class="auth-links">
+          <span>New to SmartAttend?</span>
+          <button type="button" id="showRegister" class="text-button">Create account</button>
+        </div>
+
         <div id="registerPanel" class="register-panel hidden">
-          <div class="register-heading"><b>Create your account</b><button type="button" id="hideRegister" class="text-button">Back to login</button></div>
-          <label>Register as</label><select id="regRole"><option value="student">Student</option><option value="teacher">Teacher</option></select>
-          <label>Full Name</label><input id="regName" placeholder="Enter your full name" autocomplete="name">
+
+          <div class="register-heading">
+            <b>Create your account</b>
+            <button type="button" id="hideRegister" class="text-button">Back to login</button>
+          </div>
+
+          <label>Register as</label>
+          <select id="regRole">
+            <option value="student">Student</option>
+            <option value="teacher">Teacher</option>
+          </select>
+
+          <label>Full Name</label>
+          <input id="regName" placeholder="Enter your full name" autocomplete="name">
+
           <div id="studentFields">
-            <label>Roll Number / Student ID</label><input id="regId" placeholder="Enter roll number">
-            <label>Department</label><input id="regDepartment" placeholder="e.g. Mechanical">
-            <label>Academic Year</label><input id="regYear" placeholder="e.g. 2026-27">
-            <label>Division</label><input id="regDivision" placeholder="e.g. A">
-            <label>Class Name</label><input id="regClass" placeholder="Type exact class name, e.g. TEST TY Mechanical">
-            <p class="sub">Enter a class name already created by the college administrator.</p>
+
+            <label>Roll Number / Student ID</label>
+            <input id="regId" placeholder="Enter roll number">
+
+            <label>Select Class</label>
+            <select id="regClass">
+              <option value="">Loading classes...</option>
+            </select>
+
+            <label>Department</label>
+            <input id="regDepartment" placeholder="Department" readonly>
+
+            <label>Academic Year</label>
+            <input id="regYear" placeholder="Academic year" readonly>
+
+            <label>Division</label>
+            <input id="regDivision" placeholder="Division" readonly>
+
+            <p class="sub">
+              Select your class from the administrator-created class list.
+            </p>
+
           </div>
+
           <div id="teacherFields" class="hidden">
-            <label>Employee ID</label><input id="regEmployeeId" placeholder="Enter employee ID">
-            <label>Department</label><input id="regTeacherDepartment" placeholder="e.g. Mechanical">
+
+            <label>Employee ID</label>
+            <input id="regEmployeeId" placeholder="Enter employee ID">
+
+            <label>Department</label>
+            <input id="regTeacherDepartment" placeholder="e.g. Mechanical">
+
           </div>
-          <label>Email Address</label><input id="regEmail" type="email" placeholder="name@example.com" autocomplete="email">
-          <label>Create Password</label><input id="regPassword" type="password" placeholder="Minimum 6 characters" autocomplete="new-password">
-          <label>Confirm Password</label><input id="regConfirm" type="password" placeholder="Re-enter password" autocomplete="new-password">
-          <button id="registerBtn" class="btn btn-primary full">Register <span>→</span></button>
+
+          <label>Email Address</label>
+          <input id="regEmail" type="email" placeholder="name@example.com" autocomplete="email">
+
+          <label>Create Password</label>
+          <input id="regPassword" type="password" placeholder="Minimum 6 characters" autocomplete="new-password">
+
+          <label>Confirm Password</label>
+          <input id="regConfirm" type="password" placeholder="Re-enter password" autocomplete="new-password">
+
+          <button id="registerBtn" class="btn btn-primary full">
+            Register <span>→</span>
+          </button>
+
           <p id="registerError" class="error"></p>
-          <p class="sub">Email verification is required. After confirming your email, sign in to submit your approval request.</p>
+
+          <p class="sub">
+            Email verification is required. After confirming your email, sign in to submit your approval request.
+          </p>
+
         </div>
       </div>
     </section>
+
     <section id="dashboard" class="hidden">
       <div id="stats" class="stats"></div>
       <div id="content"></div>
     </section>
-    <footer>SmartAttend · QR Attendance System <span>Supabase secure workspace</span></footer>
+
+    <footer>
+      SmartAttend · QR Attendance System
+      <span>Supabase secure workspace</span>
+    </footer>
+
   </main>
 </div>
+
 <div id="toast" class="toast"></div>
+
 <script src="app.js"></script>
-</body></html>
+</body>
+</html>
