@@ -1,3 +1,4 @@
+
 /* SmartAttend - Supabase connected application */
 const SUPABASE_URL = 'https://ygrfamgrutkeryoxrlam.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_tC0OxVxrTqNRnePuAIsoSQ_e1YlyrhB';
@@ -7,7 +8,7 @@ let authUser = null, profile = null, currentRole = null, scanner = null, qrExpir
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(message){ $('toast').textContent=message; $('toast').classList.add('show'); setTimeout(()=>$('toast').classList.remove('show'),2800); }
-function errorText(id,message){ $(id).textContent=message || ''; }
+function errorText(id,message){ const el=$(id); if(el) el.textContent=message || ''; }
 function setBusy(id,busy,label){ const b=$(id); if(!b)return; b.disabled=busy; if(busy)b.dataset.oldText=b.textContent; b.textContent=busy?'Please wait…':(b.dataset.oldText||label||b.textContent); }
 function showRegistration(show){
   $('registerPanel').classList.toggle('hidden',!show);
@@ -157,12 +158,22 @@ function nav(items){
   $('nav').innerHTML=items.map((x,i)=>`<button class="${i===0?'active':''}" data-view="${x[0]}">${x[1]}</button>`).join('');
   $('nav').querySelectorAll('button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');view(b.dataset.view);});
 }
+
 async function render(){
-  if(currentRole==='student'){nav([['student','▦  My attendance'],['scan','⌗  Scan QR']]);$('pageTitle').textContent='Student Dashboard';}
-  else if(currentRole==='teacher'){nav([['teacher','▦  Overview'],['generate','⌗  Generate QR'],['records','▤  Attendance records']]);$('pageTitle').textContent='Teacher Dashboard';}
-  else {nav([['admin','▦  Overview'],['requests','♙  Registration requests'],['records','▤  All records']]);$('pageTitle').textContent='Admin Dashboard';}
-  await loadStats();await view(currentRole==='student'?'student':currentRole==='teacher'?'teacher':'admin');
+  if(currentRole==='student'){
+    nav([['student','▦  My attendance'],['scan','⌗  Scan QR']]);
+    $('pageTitle').textContent='Student Dashboard';
+  } else if(currentRole==='teacher'){
+    nav([['teacher','▦  Overview'],['generate','⌗  Generate QR'],['records','▤  Attendance records']]);
+    $('pageTitle').textContent='Teacher Dashboard';
+  } else {
+    nav([['admin','▦  Overview'],['assignments','♙  Teacher Assignments'],['requests','♙  Registration requests'],['records','▤  All records']]);
+    $('pageTitle').textContent='Admin Dashboard';
+  }
+  await loadStats();
+  await view(currentRole==='student'?'student':currentRole==='teacher'?'teacher':'admin');
 }
+
 async function loadStats(){
   const [students,attendance,sessions]=await Promise.all([
     supabaseClient.from('students').select('profile_id',{count:'exact',head:true}),
@@ -171,6 +182,7 @@ async function loadStats(){
   ]);
   $('stats').innerHTML=`<div class="stat"><small>Registered students</small><strong>${students.count??'—'}</strong><div class="hint">Approved accounts</div></div><div class="stat"><small>Attendance records</small><strong>${attendance.count??'—'}</strong><div class="hint">Database records</div></div><div class="stat"><small>Active QR sessions</small><strong>${sessions.count??'—'}</strong><div class="hint">Currently active</div></div><div class="stat"><small>Workspace</small><strong>Live</strong><div class="hint">Supabase connected</div></div>`;
 }
+
 async function view(v){
   $('content').innerHTML='<div class="panel"><p class="sub">Loading…</p></div>';
   if(v==='student')return studentView();
@@ -180,13 +192,16 @@ async function view(v){
   if(v==='records')return recordsView();
   if(v==='admin')return adminView();
   if(v==='requests')return requestsView();
+  if(v==='assignments')return assignmentsView();
 }
+
 async function studentView(){
   const {data,error}=await supabaseClient.from('attendance').select('id,marked_at,status,subjects(subject_name),qr_sessions(created_at)').eq('student_id',authUser.id).order('marked_at',{ascending:false}).limit(100);
   if(error){$('content').innerHTML=`<div class="panel error">${esc(error.message)}</div>`;return;}
   const rows=(data||[]).map(r=>`<tr><td>${esc(new Date(r.marked_at).toLocaleDateString())}</td><td>${esc(r.subjects?.subject_name||'Class session')}</td><td>${esc(new Date(r.marked_at).toLocaleTimeString())}</td><td><span class="pill">${esc(r.status||'Present')}</span></td></tr>`).join('')||'<tr><td colspan="4" class="empty">No attendance records yet</td></tr>';
   $('content').innerHTML=`<div class="content-grid"><div class="panel"><h3>My attendance</h3><p class="sub">Your latest attendance records</p><div class="table-wrap"><table><thead><tr><th>Date</th><th>Subject</th><th>Time</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div></div><div class="panel"><h3>Quick check-in</h3><p class="sub">Scan the active classroom QR code</p><div class="notice">Ask your teacher to display the active SmartAttend QR code.</div><div class="action-row"><button class="btn btn-primary" onclick="view('scan')">Open QR Scanner →</button></div></div></div>`;
 }
+
 async function scanView(){
   $('content').innerHTML=`<div class="panel"><h3>Scan attendance QR</h3><p class="sub">Allow camera access and scan your teacher's active QR code</p><div id="reader" class="scan-box"></div><div class="action-row"><button class="btn btn-primary" id="startScan">Start camera scanner</button><button class="btn btn-outline" id="stopScan">Stop scanner</button></div><div class="notice">Camera access requires HTTPS or localhost. Attendance is verified by Supabase.</div><p id="scanMessage" class="error"></p></div>`;
   $('startScan').onclick=startScanner;$('stopScan').onclick=stopScanner;
@@ -205,29 +220,99 @@ async function markAttendance(token){
   if(error){$('scanMessage') && ($('scanMessage').textContent=error.message);toast(error.message);return;}
   await stopScanner();toast('Attendance marked successfully');await loadStats();await studentView();
 }
+
+/* Teacher dashboard: show only active assignments */
 async function teacherView(){
-  const {data:subjects,error}=await supabaseClient.from('subjects').select('id,subject_name,subject_code,class_id,classes(class_name)').eq('teacher_id',authUser.id);
-  if(error){$('content').innerHTML=`<div class="panel error">${esc(error.message)}</div>`;return;}
-  const options=(subjects||[]).map(s=>`<option value="${esc(s.id)}" data-class="${esc(s.class_id)}">${esc(s.classes?.class_name||'Class')} — ${esc(s.subject_name)}</option>`).join('');
-  $('content').innerHTML=`<div class="content-grid"><div class="panel"><h3>Welcome, ${esc(profile.full_name)}</h3><p class="sub">Create a time-limited QR attendance session.</p><label>Class / Subject</label><select id="subjectSelect">${options||'<option value="">No subjects assigned</option>'}</select><label>QR validity (seconds)</label><input id="duration" type="number" min="30" max="3600" value="600"><div class="action-row"><button class="btn btn-primary" id="makeQR" ${options?'':'disabled'}>Generate session QR →</button></div><div id="qrResult" class="hidden"><div class="qr-box"><div id="qrcode"></div></div><p id="qrInfo" class="sub"></p><button class="btn btn-outline" onclick="window.print()">Print QR</button></div><p id="teacherError" class="error"></p></div><div class="panel"><h3>How it works</h3><p class="sub">Select the assigned subject and generate a QR code. Students scan it using their SmartAttend account.</p><div class="notice">QR sessions are created and validated securely by the database.</div></div></div>`;
+  const {data:assignments,error}=await supabaseClient
+    .from('teacher_assignments')
+    .select('subject_id,subjects(id,subject_name,subject_code,class_id,classes(class_name,department,academic_year,division))')
+    .eq('teacher_id',authUser.id)
+    .eq('is_active',true);
+
+  if(error){
+    $('content').innerHTML=`<div class="panel error">${esc(error.message)}</div>`;
+    return;
+  }
+
+  const subjects=(assignments||[]).map(a=>a.subjects).filter(Boolean);
+  const options=subjects.map(s=>`
+    <option value="${esc(s.id)}" data-class="${esc(s.class_id)}">
+      ${esc(s.classes?.class_name||'Class')} — ${esc(s.subject_name)}
+      — ${esc(s.classes?.division||'')}
+    </option>
+  `).join('');
+
+  $('content').innerHTML=`
+    <div class="content-grid">
+      <div class="panel">
+        <h3>Welcome, ${esc(profile.full_name)}</h3>
+        <p class="sub">Create a time-limited QR attendance session.</p>
+        <label>Assigned Class / Subject</label>
+        <select id="subjectSelect">
+          ${options||'<option value="">No active subjects assigned</option>'}
+        </select>
+        <label>QR validity (seconds)</label>
+        <input id="duration" type="number" min="30" max="300" value="60">
+        <div class="action-row">
+          <button class="btn btn-primary" id="makeQR" ${options?'':'disabled'}>
+            Generate session QR →
+          </button>
+        </div>
+        <div id="qrResult" class="hidden">
+          <div class="qr-box"><div id="qrcode"></div></div>
+          <p id="qrInfo" class="sub"></p>
+          <button class="btn btn-outline" onclick="window.print()">Print QR</button>
+        </div>
+        <p id="teacherError" class="error"></p>
+      </div>
+      <div class="panel">
+        <h3>How it works</h3>
+        <p class="sub">Select your assigned subject and generate a QR code. Students scan it using their SmartAttend account.</p>
+        <div class="notice">Only active assignments are available for QR generation.</div>
+      </div>
+    </div>`;
   $('makeQR').onclick=generateQR;
 }
 async function generateView(){await teacherView();}
+
 async function generateQR(){
-  const select=$('subjectSelect'),subjectId=select?.value,classId=select?.selectedOptions[0]?.dataset.class;
-  const seconds=Math.max(30,Math.min(3600,Number($('duration')?.value)||600));
+  const select=$('subjectSelect');
+  const subjectId=select?.value;
+  const classId=select?.selectedOptions[0]?.dataset.class;
+  const seconds=Number($('duration')?.value);
+
   if(!subjectId||!classId)return errorText('teacherError','No assigned class or subject is available.');
-  const b=$('makeQR');if(b){b.disabled=true;b.textContent='Generating…';}
-  const {data,error}=await supabaseClient.rpc('start_qr_session',{p_class_id:classId,p_subject_id:subjectId,p_valid_seconds:seconds});
-  if(b){b.disabled=false;b.textContent='Generate session QR →';}
+  if(!Number.isInteger(seconds)||seconds<30||seconds>300){
+    return errorText('teacherError','QR validity must be between 30 and 300 seconds.');
+  }
+
+  const b=$('makeQR');
+  b.disabled=true;b.textContent='Generating…';
+
+  const {data,error}=await supabaseClient.rpc('start_qr_session',{
+    p_class_id:classId,
+    p_subject_id:subjectId,
+    p_valid_seconds:seconds
+  });
+
+  b.disabled=false;b.textContent='Generate session QR →';
   if(error)return errorText('teacherError',error.message);
+
   const result=Array.isArray(data)?data[0]:data;
   if(!result?.qr_token)return errorText('teacherError','QR session created but token was not returned. Check RPC response.');
-  $('qrResult').classList.remove('hidden');$('qrcode').innerHTML='';
-  new QRCode($('qrcode'),{text:JSON.stringify({app:'SmartAttend',token:result.qr_token}),width:210,height:210,colorDark:'#14243a',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
+
+  $('qrResult').classList.remove('hidden');
+  $('qrcode').innerHTML='';
+  new QRCode($('qrcode'),{
+    text:JSON.stringify({app:'SmartAttend',token:result.qr_token}),
+    width:210,height:210,colorDark:'#14243a',colorLight:'#ffffff',
+    correctLevel:QRCode.CorrectLevel.M
+  });
   $('qrInfo').textContent=`Valid until ${new Date(result.expires_at).toLocaleString()}`;
-  toast('QR session generated');await loadStats();
+  toast('QR session generated');
+  await loadStats();
 }
+
 async function recordsView(){
   const {data,error}=await supabaseClient.from('attendance').select('id,student_id,marked_at,status,subjects(subject_name),classes(class_name)').order('marked_at',{ascending:false}).limit(250);
   if(error){$('content').innerHTML=`<div class="panel error">${esc(error.message)}</div>`;return;}
@@ -240,11 +325,170 @@ function exportVisibleCSV(){
   const csv=['Date,Student ID,Class,Subject,Time,Status',...rows.map(r=>[new Date(r.marked_at).toLocaleDateString(),r.student_id,r.classes?.class_name||'',r.subjects?.subject_name||'',new Date(r.marked_at).toLocaleTimeString(),r.status||'Present'].map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(','))].join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='smartattend-records.csv';a.click();URL.revokeObjectURL(a.href);
 }
+
+/* Admin dashboard */
 async function adminView(){
   const {count}=await supabaseClient.from('student_requests').select('id',{count:'exact',head:true}).eq('status','pending');
   const {count:tc}=await supabaseClient.from('teacher_requests').select('id',{count:'exact',head:true}).eq('status','pending');
-  $('content').innerHTML=`<div class="content-grid"><div class="panel"><h3>Administration</h3><p class="sub">Review new account registrations and manage access.</p><div class="stat"><small>Pending student requests</small><strong>${count??0}</strong></div><div class="stat" style="margin-top:10px"><small>Pending teacher requests</small><strong>${tc??0}</strong></div><div class="action-row"><button class="btn btn-primary" onclick="view('requests')">Review requests →</button><button class="btn btn-outline" onclick="view('records')">View attendance</button></div></div><div class="panel"><h3>Security</h3><p class="sub">Administrator access is controlled by the Supabase profile role.</p><div class="notice">Only approved accounts are allowed into Student and Teacher dashboards. Public Administrator registration is disabled.</div></div></div>`;
+
+  $('content').innerHTML=`
+    <div class="content-grid">
+      <div class="panel">
+        <h3>Administration</h3>
+        <p class="sub">Review new account registrations and manage access.</p>
+        <div class="stat"><small>Pending student requests</small><strong>${count??0}</strong></div>
+        <div class="stat" style="margin-top:10px"><small>Pending teacher requests</small><strong>${tc??0}</strong></div>
+        <div class="action-row">
+          <button class="btn btn-primary" onclick="view('requests')">Review requests →</button>
+          <button class="btn btn-outline" onclick="view('assignments')">Teacher Assignments →</button>
+          <button class="btn btn-outline" onclick="view('records')">View attendance</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Security</h3>
+        <p class="sub">Administrator access is controlled by the Supabase profile role.</p>
+        <div class="notice">Only approved accounts are allowed into Student and Teacher dashboards. Public Administrator registration is disabled.</div>
+      </div>
+    </div>`;
 }
+
+/* Admin: assign subjects to approved teachers */
+async function assignmentsView(){
+  const [teachersResult,subjectsResult,assignmentsResult]=await Promise.all([
+    supabaseClient.from('teachers').select('profile_id,employee_id,department,profiles(full_name,email)'),
+    supabaseClient.from('subjects').select('id,subject_name,subject_code,class_id,classes(class_name,department,academic_year,division)'),
+    supabaseClient.from('teacher_assignments').select('id,teacher_id,subject_id,is_active,created_at').order('created_at',{ascending:false})
+  ]);
+
+  const error=teachersResult.error||subjectsResult.error||assignmentsResult.error;
+  if(error){
+    $('content').innerHTML=`<div class="panel error">${esc(error.message)}</div>`;
+    return;
+  }
+
+  const teachers=teachersResult.data||[];
+  const subjects=subjectsResult.data||[];
+  const assignments=assignmentsResult.data||[];
+
+  const teacherOptions=teachers.map(t=>`
+    <option value="${esc(t.profile_id)}">
+      ${esc(t.profiles?.full_name||'Teacher')} — ${esc(t.employee_id)}
+    </option>
+  `).join('');
+
+  const subjectOptions=subjects.map(s=>`
+    <option value="${esc(s.id)}">
+      ${esc(s.subject_name)} — ${esc(s.classes?.class_name||'Class not set')}
+      — ${esc(s.classes?.department||'')} — ${esc(s.classes?.division||'')}
+    </option>
+  `).join('');
+
+  const rows=assignments.map(a=>{
+    const teacher=teachers.find(t=>t.profile_id===a.teacher_id);
+    const subject=subjects.find(s=>s.id===a.subject_id);
+    const cls=subject?.classes;
+    return `
+      <tr>
+        <td>${esc(teacher?.profiles?.full_name||'Unknown')}<br><small>${esc(teacher?.employee_id||'')}</small></td>
+        <td>${esc(subject?.subject_name||'Unknown')}</td>
+        <td>${esc(cls?.department||'—')}<br>${esc(cls?.class_name||'—')}</td>
+        <td>${esc(cls?.academic_year||'—')} / ${esc(cls?.division||'—')}</td>
+        <td><span class="pill">${a.is_active?'Active':'Inactive'}</span></td>
+        <td>
+          <button class="btn btn-outline" onclick="toggleTeacherAssignment('${a.id}',${!a.is_active})">
+            ${a.is_active?'Deactivate':'Activate'}
+          </button>
+          <button class="btn btn-outline" onclick="deleteTeacherAssignment('${a.id}')">Delete</button>
+        </td>
+      </tr>`;
+  }).join('')||'<tr><td colspan="6" class="empty">No teacher assignments found</td></tr>';
+
+  $('content').innerHTML=`
+    <div class="panel">
+      <h3>Teacher Subject Assignment</h3>
+      <p class="sub">Assign multiple subjects to approved teachers across classes and departments.</p>
+
+      <label>Select Teacher</label>
+      <select id="assignTeacher">
+        <option value="">Select approved teacher</option>
+        ${teacherOptions}
+      </select>
+
+      <label>Select Subject / Class</label>
+      <select id="assignSubject">
+        <option value="">Select subject</option>
+        ${subjectOptions}
+      </select>
+
+      <div class="notice">Department, Class, Academic Year and Division are automatically taken from the selected subject.</div>
+
+      <div class="action-row">
+        <button class="btn btn-primary" id="assignBtn"
+          onclick="saveTeacherAssignment()"
+          ${teachers.length&&subjects.length?'':'disabled'}>
+          Assign Subject →
+        </button>
+      </div>
+      <p id="assignmentError" class="error"></p>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <h3>Current Teacher Assignments</h3>
+      <p class="sub">Manage existing teacher-subject assignments.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Teacher</th><th>Subject</th><th>Department / Class</th><th>Year / Division</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+async function saveTeacherAssignment(){
+  errorText('assignmentError','');
+  const teacherId=$('assignTeacher')?.value;
+  const subjectId=$('assignSubject')?.value;
+  const button=$('assignBtn');
+
+  if(!teacherId||!subjectId)return errorText('assignmentError','Please select both teacher and subject.');
+
+  button.disabled=true;
+  button.textContent='Assigning…';
+
+  const {error}=await supabaseClient.from('teacher_assignments').insert({
+    teacher_id:teacherId,
+    subject_id:subjectId,
+    assigned_by:authUser.id,
+    is_active:true
+  });
+
+  button.disabled=false;
+  button.textContent='Assign Subject →';
+
+  if(error){
+    if(error.code==='23505')return errorText('assignmentError','This subject is already assigned to this teacher.');
+    return errorText('assignmentError',error.message);
+  }
+
+  toast('Subject assigned successfully');
+  await assignmentsView();
+}
+
+async function toggleTeacherAssignment(id,active){
+  const {error}=await supabaseClient.from('teacher_assignments').update({is_active:active}).eq('id',id);
+  if(error)return toast(error.message);
+  toast(active?'Assignment activated':'Assignment deactivated');
+  await assignmentsView();
+}
+
+async function deleteTeacherAssignment(id){
+  if(!confirm('Delete this teacher assignment?'))return;
+  const {error}=await supabaseClient.from('teacher_assignments').delete().eq('id',id);
+  if(error)return toast(error.message);
+  toast('Assignment deleted');
+  await assignmentsView();
+}
+
 async function requestsView(){
   const [sr,tr]=await Promise.all([
     supabaseClient.from('student_requests').select('id,profile_id,roll_no,department,academic_year,division,status,classes(class_name),profiles(full_name,email)').eq('status','pending').order('created_at'),
@@ -255,6 +499,7 @@ async function requestsView(){
   const teacherRows=(tr.data||[]).map(r=>`<tr><td>${esc(r.profiles?.full_name||'—')}<br><small>${esc(r.profiles?.email||'')}</small></td><td>${esc(r.employee_id)}</td><td>${esc(r.department)}</td><td><button class="btn btn-primary" onclick="approveRequest('teacher','${r.id}')">Approve</button> <button class="btn btn-outline" onclick="rejectRequest('teacher','${r.id}')">Reject</button></td></tr>`).join('')||'<tr><td colspan="4" class="empty">No pending teacher requests</td></tr>';
   $('content').innerHTML=`<div class="panel"><h3>Student registration requests</h3><p class="sub">Approve students after checking their details.</p><div class="table-wrap"><table><thead><tr><th>Student</th><th>Roll No.</th><th>Department / Year / Division</th><th>Class</th><th>Action</th></tr></thead><tbody>${studentRows}</tbody></table></div></div><div class="panel" style="margin-top:16px"><h3>Teacher registration requests</h3><p class="sub">Approve teachers after verification.</p><div class="table-wrap"><table><thead><tr><th>Teacher</th><th>Employee ID</th><th>Department</th><th>Action</th></tr></thead><tbody>${teacherRows}</tbody></table></div></div>`;
 }
+
 async function approveRequest(type,id){
   const fn=type==='student'?'approve_student_request':'approve_teacher_request';
   const {error}=await supabaseClient.rpc(fn,{request_id:id});
