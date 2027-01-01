@@ -1,453 +1,3 @@
-
-/* ==========================================
-   SMARTATTEND - SUPABASE APPLICATION
-========================================== */
-
-const SUPABASE_URL = 'https://ygrfamgrutkeryoxrlam.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_tC0OxVxrTqNRnePuAIsoSQ_e1YlyrhB';
-
-const supabaseClient = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_PUBLISHABLE_KEY
-);
-
-const $ = id => document.getElementById(id);
-
-let authUser = null;
-let profile = null;
-let currentRole = null;
-let scanner = null;
-let scanProcessing = false;
-let registrationClasses = [];
-let visibleAttendance = [];
-
-/* ==========================================
-   COMMON FUNCTIONS
-========================================== */
-
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
-  '&':'&amp;',
-  '<':'&lt;',
-  '>':'&gt;',
-  '"':'&quot;',
-  "'":'&#39;'
-}[c]));
-
-function toast(message) {
-  const el = $('toast');
-
-  if (!el) {
-    console.warn(message);
-    return;
-  }
-
-  el.textContent = message;
-  el.classList.add('show');
-
-  setTimeout(() => {
-    el.classList.remove('show');
-  }, 2800);
-}
-
-function errorText(id, message) {
-  const el = $(id);
-  if (el) el.textContent = message || '';
-}
-
-function setBusy(id, busy, label) {
-  const b = $(id);
-  if (!b) return;
-
-  if (busy) {
-    b.dataset.oldText = b.textContent;
-    b.disabled = true;
-    b.textContent = 'Please wait…';
-  } else {
-    b.disabled = false;
-    b.textContent = label || b.dataset.oldText || b.textContent;
-  }
-}
-
-function showRegistration(show) {
-  $('registerPanel')?.classList.toggle('hidden', !show);
-  $('loginBtn')?.classList.toggle('hidden', show);
-  $('showRegister')?.classList.toggle('hidden', show);
-
-  errorText('loginError', '');
-  errorText('registerError', '');
-
-  if (show) loadRegistrationClasses();
-}
-
-function toggleRegFields() {
-  const student = $('regRole')?.value === 'student';
-
-  $('studentFields')?.classList.toggle('hidden', !student);
-  $('teacherFields')?.classList.toggle('hidden', student);
-
-  if (student) loadRegistrationClasses();
-}
-
-$('regRole')?.addEventListener('change', toggleRegFields);
-
-$('showRegister')?.addEventListener('click', () => showRegistration(true));
-$('hideRegister')?.addEventListener('click', () => showRegistration(false));
-
-/* ==========================================
-   REGISTRATION CLASS DROPDOWN
-========================================== */
-
-async function loadRegistrationClasses() {
-  const select = $('regClass');
-  if (!select) return;
-
-  select.innerHTML = '<option value="">Loading classes...</option>';
-
-  const { data, error } = await supabaseClient
-    .from('classes')
-    .select('id,class_name,department,academic_year,division')
-    .order('class_name');
-
-  if (error) {
-    select.innerHTML = '<option value="">Unable to load classes</option>';
-    errorText('registerError', error.message);
-    return;
-  }
-
-  registrationClasses = data || [];
-
-  if (!registrationClasses.length) {
-    select.innerHTML = '<option value="">No classes available</option>';
-    return;
-  }
-
-  select.innerHTML =
-    '<option value="">Select your class</option>' +
-    registrationClasses.map(c => `
-      <option value="${esc(c.id)}">
-        ${esc(c.class_name)} — ${esc(c.department)} — ${esc(c.division)}
-      </option>
-    `).join('');
-}
-
-$('regClass')?.addEventListener('change', function () {
-  const selected = registrationClasses.find(c => c.id === this.value);
-
-  $('regDepartment').value = selected?.department || '';
-  $('regYear').value = selected?.academic_year || '';
-  $('regDivision').value = selected?.division || '';
-});
-
-/* ==========================================
-   REGISTER ACCOUNT
-========================================== */
-
-async function registerAccount() {
-  errorText('registerError', '');
-
-  const type = $('regRole').value;
-  const name = $('regName').value.trim();
-  const email = $('regEmail').value.trim().toLowerCase();
-  const password = $('regPassword').value;
-  const confirm = $('regConfirm').value;
-
-  const meta = {
-    full_name: name,
-    registration_type: type
-  };
-
-  if (type === 'student') {
-    const selectedClass = registrationClasses.find(
-      c => c.id === $('regClass').value
-    );
-
-    if (!selectedClass) {
-      return errorText('registerError', 'Please select a valid class.');
-    }
-
-    Object.assign(meta, {
-      roll_no: $('regId').value.trim(),
-      department: selectedClass.department,
-      academic_year: selectedClass.academic_year,
-      division: selectedClass.division,
-      class_id: selectedClass.id,
-      class_name: selectedClass.class_name
-    });
-
-    if (!meta.roll_no) {
-      return errorText('registerError', 'Enter your roll number.');
-    }
-
-  } else {
-    Object.assign(meta, {
-      employee_id: $('regEmployeeId').value.trim(),
-      department: $('regTeacherDepartment').value.trim()
-    });
-
-    if (!meta.employee_id || !meta.department) {
-      return errorText('registerError', 'Please complete all teacher details.');
-    }
-  }
-
-  if (!name || !email || !password || !confirm) {
-    return errorText('registerError', 'Please complete all required fields.');
-  }
-
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return errorText('registerError', 'Enter a valid email address.');
-  }
-
-  if (password.length < 6) {
-    return errorText('registerError', 'Password must contain at least 6 characters.');
-  }
-
-  if (password !== confirm) {
-    return errorText('registerError', 'Passwords do not match.');
-  }
-
-  setBusy('registerBtn', true);
-
-  const { error } = await supabaseClient.auth.signUp({
-    email,
-    password,
-    options: {
-      data: meta,
-      emailRedirectTo: 'https://rohugadkari02-cell.github.io/smart-qr-attendance/'
-    }
-  });
-
-  setBusy('registerBtn', false, 'Register →');
-
-  if (error) {
-    return errorText('registerError', error.message);
-  }
-
-  $('regPassword').value = '';
-  $('regConfirm').value = '';
-
-  toast('Account created. Check your email to confirm, then sign in.');
-
-  showRegistration(false);
-
-  $('role').value = type;
-  $('email').value = email;
-}
-
-/* ==========================================
-   LOGIN
-========================================== */
-
-async function login() {
-  errorText('loginError', '');
-
-  const role = $('role').value;
-  const email = $('email').value.trim().toLowerCase();
-  const password = $('password').value;
-
-  if (!email || !password) {
-    return errorText('loginError', 'Enter your email and password.');
-  }
-
-  setBusy('loginBtn', true);
-
-  const { data, error } = await supabaseClient.auth.signInWithPassword({
-    email,
-    password
-  });
-
-  setBusy('loginBtn', false, 'Sign in →');
-
-  if (error) {
-    return errorText('loginError', error.message);
-  }
-
-  authUser = data.user;
-
-  const result = await initialiseAccount(role);
-
-  if (!result) {
-    await supabaseClient.auth.signOut();
-    authUser = null;
-  }
-}
-
-/* ==========================================
-   INITIALISE ACCOUNT
-========================================== */
-
-async function initialiseAccount(selectedRole) {
-  const { data: p, error } = await supabaseClient
-    .from('profiles')
-    .select('id,full_name,email,role')
-    .eq('id', authUser.id)
-    .maybeSingle();
-
-  if (error) {
-    errorText('loginError', error.message);
-    return false;
-  }
-
-  profile = p;
-
-  if (!profile) {
-    errorText('loginError', 'Profile not found. Contact administrator.');
-    return false;
-  }
-
-  const meta = authUser.user_metadata || {};
-
-  if (
-    meta.registration_type === 'student' ||
-    meta.registration_type === 'teacher'
-  ) {
-    const ok = await submitPendingRequest(meta);
-
-    if (!ok) return false;
-  }
-
-  const actual = profile.role;
-
-  if (actual === 'admin') {
-    if (selectedRole !== 'admin') {
-      errorText('loginError', 'Select Administrator to sign in.');
-      return false;
-    }
-
-    currentRole = 'admin';
-
-  } else if (actual === 'teacher') {
-    if (selectedRole !== 'teacher') {
-      errorText('loginError', 'Select Teacher to sign in.');
-      return false;
-    }
-
-    const { data, error: teacherError } = await supabaseClient
-      .from('teachers')
-      .select('profile_id')
-      .eq('profile_id', authUser.id)
-      .maybeSingle();
-
-    if (teacherError) {
-      errorText('loginError', teacherError.message);
-      return false;
-    }
-
-    if (!data) {
-      showPending('Teacher account is awaiting administrator approval.');
-      return true;
-    }
-
-    currentRole = 'teacher';
-
-  } else if (actual === 'student') {
-    if (selectedRole !== 'student') {
-      errorText('loginError', 'Select Student to sign in.');
-      return false;
-    }
-
-    const { data, error: studentError } = await supabaseClient
-      .from('students')
-      .select('profile_id,class_id,roll_no,department,academic_year,division')
-      .eq('profile_id', authUser.id)
-      .maybeSingle();
-
-    if (studentError) {
-      errorText('loginError', studentError.message);
-      return false;
-    }
-
-    if (!data) {
-      showPending('Student account is awaiting administrator approval.');
-      return true;
-    }
-
-    authUser.studentRecord = data;
-    currentRole = 'student';
-
-  } else {
-    errorText('loginError', 'This account does not have an approved role.');
-    return false;
-  }
-
-  openDashboard();
-  return true;
-}
-
-/* ==========================================
-   PENDING REQUEST
-========================================== */
-
-async function submitPendingRequest(meta) {
-
-  if (meta.registration_type === 'student') {
-
-    const { data: existing, error: checkErr } = await supabaseClient
-      .from('student_requests')
-      .select('id,status')
-      .eq('profile_id', authUser.id)
-      .limit(1);
-
-    if (checkErr) {
-      errorText('loginError', checkErr.message);
-      return false;
-    }
-
-    if (existing?.length) return true;
-
-    const { data: classData, error: classError } = await supabaseClient
-      .from('classes')
-      .select('id,department,academic_year,division')
-      .eq('id', meta.class_id)
-      .maybeSingle();
-
-    if (classError || !classData) {
-      errorText('loginError', 'Selected class not found. Contact Admin.');
-      return false;
-    }
-
-    const payload = {
-      profile_id: authUser.id,
-      roll_no: meta.roll_no,
-      department: classData.department,
-      academic_year: classData.academic_year,
-      division: classData.division,
-      class_id: classData.id,
-      status: 'pending'
-    };
-
-    const { error: insertErr } = await supabaseClient
-      .from('student_requests')
-      .insert(payload);
-
-    if (insertErr) {
-      errorText('loginError', insertErr.message);
-      return false;
-    }
-
-  } else if (meta.registration_type === 'teacher') {
-
-    const { data: existing, error: checkErr } = await supabaseClient
-      .from('teacher_requests')
-      .select('id,status')
-      .eq('profile_id', authUser.id)
-      .limit(1);
-
-    if (checkErr) {
-      errorText('loginError', checkErr.message);
-      return false;
-    }
-
-    if (existing?.length) return true;
-
-    const { error: insertErr } = await supabaseClient
-      .from('teacher_requests')
-      .insert({
-        profile_id: authUser.id,
-        employee_id: meta.employee_id,
-        department: meta.department,
-        status: 'pending'
-      });
-
     if (insertErr) {
       errorText('loginError', insertErr.message);
       return false;
@@ -818,7 +368,9 @@ async function stopScanner() {
       if (scanner.isScanning) {
         await scanner.stop();
       }
+
       scanner.clear();
+
     } catch (e) {
       console.warn('Scanner stop:', e);
     }
@@ -854,9 +406,8 @@ async function markAttendance(token) {
   await loadStats();
   await studentView();
 }
-
 /* ==========================================
-   TEACHER VIEW
+   TEACHER OVERVIEW
 ========================================== */
 
 async function teacherView() {
@@ -869,7 +420,104 @@ async function teacherView() {
         subject_name,
         subject_code,
         class_id,
-        classes(class_name,department,academic_year,division)
+        classes(class_name, department, academic_year, division)
+      )
+    `)
+    .eq('teacher_id', authUser.id)
+    .eq('is_active', true);
+
+  if (error) {
+    $('content').innerHTML =
+      `<div class="panel error">${esc(error.message)}</div>`;
+    return;
+  }
+
+  const subjects = (assignments || [])
+    .map(a => a.subjects)
+    .filter(Boolean);
+
+  const rows = subjects.map(s => `
+    <tr>
+      <td>${esc(s.classes?.class_name || '—')}</td>
+      <td>${esc(s.subject_name)}</td>
+      <td>${esc(s.subject_code || '—')}</td>
+      <td>${esc(s.classes?.academic_year || '—')}</td>
+      <td>${esc(s.classes?.division || '—')}</td>
+    </tr>
+  `).join('') ||
+  `<tr><td colspan="5" class="empty">
+    No active subjects assigned
+  </td></tr>`;
+
+  $('content').innerHTML = `
+    <div class="content-grid">
+      <div class="panel">
+        <h3>Welcome, ${esc(profile.full_name)}</h3>
+        <p class="sub">Your teaching workspace overview.</p>
+
+        <div class="stat">
+          <small>Active Subject Assignments</small>
+          <strong>${subjects.length}</strong>
+          <div class="hint">Currently assigned subjects</div>
+        </div>
+
+        <div class="action-row">
+          <button class="btn btn-primary" onclick="view('generate')">
+            Generate QR →
+          </button>
+          <button class="btn btn-outline" onclick="view('records')">
+            Attendance Records →
+          </button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Teacher Information</h3>
+        <p><strong>Name:</strong> ${esc(profile.full_name)}</p>
+        <p><strong>Email:</strong> ${esc(authUser.email)}</p>
+        <p><strong>Role:</strong> Teacher</p>
+        <div class="notice">
+          Generate QR codes only for your active subject assignments.
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <h3>My Assigned Subjects</h3>
+      <p class="sub">Classes and subjects assigned by Administrator.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Class</th>
+              <th>Subject</th>
+              <th>Subject Code</th>
+              <th>Academic Year</th>
+              <th>Division</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+/* ==========================================
+   GENERATE QR VIEW
+========================================== */
+
+async function generateView() {
+  const { data: assignments, error } = await supabaseClient
+    .from('teacher_assignments')
+    .select(`
+      subject_id,
+      subjects(
+        id,
+        subject_name,
+        subject_code,
+        class_id,
+        classes(class_name, department, academic_year, division)
       )
     `)
     .eq('teacher_id', authUser.id)
@@ -895,13 +543,11 @@ async function teacherView() {
 
   $('content').innerHTML = `
     <div class="content-grid">
-
       <div class="panel">
-        <h3>Welcome, ${esc(profile.full_name)}</h3>
-        <p class="sub">Create a time-limited QR attendance session.</p>
+        <h3>Generate Attendance QR</h3>
+        <p class="sub">Create a time-limited classroom attendance session.</p>
 
         <label>Assigned Class / Subject</label>
-
         <select id="subjectSelect">
           ${options || '<option value="">No active subjects assigned</option>'}
         </select>
@@ -910,7 +556,8 @@ async function teacherView() {
         <input id="duration" type="number" min="30" max="300" value="60">
 
         <div class="action-row">
-          <button class="btn btn-primary" id="makeQR" ${options ? '' : 'disabled'}>
+          <button class="btn btn-primary" id="makeQR"
+            ${options ? '' : 'disabled'}>
             Generate session QR →
           </button>
         </div>
@@ -920,7 +567,9 @@ async function teacherView() {
             <div id="qrcode"></div>
           </div>
           <p id="qrInfo" class="sub"></p>
-          <button class="btn btn-outline" onclick="window.print()">Print QR</button>
+          <button class="btn btn-outline" onclick="window.print()">
+            Print QR
+          </button>
         </div>
 
         <p id="teacherError" class="error"></p>
@@ -932,22 +581,22 @@ async function teacherView() {
           Select your assigned subject and generate a QR code.
           Students scan it using their SmartAttend account.
         </p>
+
         <div class="notice">
           Only active assignments are available for QR generation.
         </div>
-      </div>
 
+        <div class="notice">
+          QR validity must be between 30 and 300 seconds.
+        </div>
+      </div>
     </div>`;
 
   $('makeQR').onclick = generateQR;
 }
 
-async function generateView() {
-  await teacherView();
-}
-
 /* ==========================================
-   GENERATE QR
+   GENERATE QR SESSION
 ========================================== */
 
 async function generateQR() {
@@ -1022,7 +671,6 @@ async function generateQR() {
     b.textContent = 'Generate session QR →';
   }
 }
-
 /* ==========================================
    ATTENDANCE RECORDS
 ========================================== */
@@ -1329,7 +977,6 @@ async function assignmentsView() {
       </div>
     </div>`;
 }
-
 async function saveTeacherAssignment() {
   errorText('assignmentError', '');
 
